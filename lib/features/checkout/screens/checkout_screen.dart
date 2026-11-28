@@ -15,6 +15,7 @@ import 'package:stackfood_multivendor/features/cart/domain/models/discount_eligi
 import 'package:stackfood_multivendor/features/checkout/controllers/checkout_controller.dart';
 import 'package:stackfood_multivendor/features/checkout/domain/models/checkout_summary_model.dart';
 import 'package:stackfood_multivendor/features/checkout/widgets/bottom_section_widget.dart';
+import 'package:stackfood_multivendor/features/checkout/widgets/savings_celebration_dialog.dart';
 import 'package:stackfood_multivendor/features/checkout/widgets/checkout_screen_shimmer_view.dart';
 import 'package:stackfood_multivendor/features/checkout/widgets/guest_login_bottom_sheet.dart';
 import 'package:stackfood_multivendor/features/checkout/widgets/order_place_button.dart';
@@ -31,6 +32,7 @@ import 'package:stackfood_multivendor/helper/auth_helper.dart';
 import 'package:stackfood_multivendor/helper/custom_validator.dart';
 import 'package:stackfood_multivendor/helper/date_converter.dart';
 import 'package:stackfood_multivendor/helper/price_converter.dart';
+import 'package:stackfood_multivendor/helper/route_helper.dart';
 import 'package:stackfood_multivendor/util/app_constants.dart';
 import 'package:stackfood_multivendor/util/color_resources.dart';
 import 'package:stackfood_multivendor/util/dimensions.dart';
@@ -55,6 +57,7 @@ class CheckoutScreenState extends State<CheckoutScreen> {
   bool _isWalletActive = false;
   List<CartModel>? _cartList;
   double _announcedCashBackAmount = 0;
+  double _announcedSavingsAmount = 0;
   String _deliveryChargeForView = '';
 
   List<AddressModel> address = [];
@@ -375,11 +378,20 @@ class CheckoutScreenState extends State<CheckoutScreen> {
 
             total = total - referralDiscount;
 
+            final double couponFreeDeliverySavings = (couponController.freeDelivery && originalDeliveryCharge > 0)
+                ? originalDeliveryCharge
+                : 0;
+            final double saverSavings = (saverDeliveryAdjustment < 0) ? saverDeliveryAdjustment.abs() : 0;
+            final double totalSavings = PriceConverter.toFixed(
+              discount + couponDiscount + couponFreeDeliverySavings + referralDiscount + proDiscount + proDeliveryDiscount + saverSavings,
+            );
+
             Future.delayed(const Duration(milliseconds: 500), () {
               checkoutController.setTotalAmount(total - (checkoutController.isPartialPay ? Get.find<ProfileController>().userInfoModel?.walletBalance ?? 0 : 0));
             });
 
             _showCashBackSnackBarIfNeeded(checkoutController);
+            _showSavingsDialogIfNeeded(isDiscountCalculating: isDiscountCalculating, totalSavings: totalSavings);
 
             if(isLoggedIn && firstTime && (price > 0.0)){
               couponController.getCouponList(orderRestaurantId: _cartList![0].restaurantId, orderAmount: price);
@@ -429,6 +441,7 @@ class CheckoutScreenState extends State<CheckoutScreen> {
                             guestStreetNumberController: guestStreetNumberController, guestHouseController: guestHouseController, guestFloorController: guestFloorController,
                             proDiscount: proDiscount, proDeliveryDiscount: proDeliveryDiscount,
                             storeDiscount: storeDiscount, storeDiscountEligibility: _storeDiscountEligibility,
+                            totalSavings: totalSavings,
                           ),
                         ]),
                       ),
@@ -457,21 +470,40 @@ class CheckoutScreenState extends State<CheckoutScreen> {
                                 Padding(
                                   padding: const EdgeInsets.symmetric(horizontal: Dimensions.paddingLarge, vertical: Dimensions.padding2xSmall),
                                   child: Row(children: [
-                                    Text(
-                                      'total_amount'.tr,
-                                      style: context.subHeading.defaultSize.medium.overrideWith(color: context.textBaseMedium),
+                                    Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Row(children: [
+                                          Text(
+                                            'To Pay',
+                                            style: context.heading.large.strong.overrideWith(color: context.textNeutralDefault),
+                                          ),
+                                          if(checkoutController.taxIncluded == 1) Text(' ${'vat_tax_inc'.tr}', style: context.subHeading.small.regular.overrideWith(color: context.textBaseMedium)),
+                                        ]),
+                                        if(!isDiscountCalculating && totalSavings > 0)
+                                          Text(
+                                            '${'you_save'.tr} ${PriceConverter.convertPrice(totalSavings)}',
+                                            style: context.body.extraSmall.semiBold.overrideWith(color: const Color(0xFF16A34A)),
+                                          ),
+                                      ],
                                     ),
-
-                                    if(checkoutController.taxIncluded == 1) Text(' ${'vat_tax_inc'.tr}', style: context.subHeading.small.regular.overrideWith(color: context.textBaseMedium)),
 
                                     const Spacer(),
 
                                     isDiscountCalculating ? Text(
                                       '${'calculating'.tr}...',
                                       style: context.subHeading.large.strong.overrideWith(color: context.textBaseMedium),
-                                    ) : PriceConverter.convertAnimationPrice(
-                                      total * (checkoutController.subscriptionOrder ? (subscriptionQty == 0 ? 1 : subscriptionQty) : 1),
-                                      textStyle: context.subHeading.large.strong,
+                                    ) : Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                                      decoration: BoxDecoration(
+                                        color: Theme.of(context).primaryColor.withValues(alpha: 0.12),
+                                        borderRadius: BorderRadius.circular(8),
+                                        border: Border.all(color: Theme.of(context).primaryColor.withValues(alpha: 0.35)),
+                                      ),
+                                      child: PriceConverter.convertAnimationPrice(
+                                        total * (checkoutController.subscriptionOrder ? (subscriptionQty == 0 ? 1 : subscriptionQty) : 1),
+                                        textStyle: context.heading.extraLarge.strong.overrideWith(color: Theme.of(context).primaryColor),
+                                      ),
                                     ),
                                   ]),
                                 ),
@@ -766,6 +798,27 @@ class CheckoutScreenState extends State<CheckoutScreen> {
     checkoutController.makeFalseCashBackFirstTime();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       showCustomSnackBar('${'you_will_get'.tr} $cashBackForView ${'cash_back_after_completing_order'.tr}', isError: false);
+    });
+  }
+
+  void _showSavingsDialogIfNeeded({required bool isDiscountCalculating, required double totalSavings}) {
+    if (isDiscountCalculating) {
+      return;
+    }
+    if (totalSavings <= 0) {
+      _announcedSavingsAmount = 0;
+      return;
+    }
+    if (totalSavings <= _announcedSavingsAmount + 0.01) {
+      _announcedSavingsAmount = totalSavings;
+      return;
+    }
+    _announcedSavingsAmount = totalSavings;
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !Get.currentRoute.startsWith(RouteHelper.checkout)) return;
+      if (Get.isDialogOpen == true) return;
+      Get.dialog(SavingsCelebrationDialog(savedAmount: totalSavings));
     });
   }
 

@@ -119,6 +119,7 @@ class CheckoutButtonWidget extends StatelessWidget {
               final bool isDiscountResolved = cartController.isDiscountEligibilityResolved(restaurantId);
               final double totalDiscount = cartController.itemDiscountPrice + cartController.restaurantDiscountPrice;
               final bool hasDiscount = totalDiscount > 0;
+              final double originalSubtotal = cartController.subTotal + totalDiscount;
               return Column(children: [
 
                 AnimatedSize(
@@ -143,7 +144,27 @@ class CheckoutButtonWidget extends StatelessWidget {
 
                       if(hasDiscount) ...[
                         const SizedBox(height: Dimensions.paddingSmall),
-                        _breakdownRow(context, 'discount'.tr, '(-)', totalDiscount),
+                        Divider(height: 1, color: context.outlineVariant),
+                        const SizedBox(height: Dimensions.paddingSmall),
+                        _breakdownRow(context, 'Original Subtotal', '', originalSubtotal),
+                        const SizedBox(height: Dimensions.paddingSmall),
+                        _breakdownRow(
+                          context,
+                          'discount'.tr,
+                          '(-)',
+                          totalDiscount,
+                          valueColor: const Color(0xFF16A34A),
+                        ),
+                        const SizedBox(height: Dimensions.paddingSmall),
+                        Divider(height: 1, color: context.outlineVariant),
+                        const SizedBox(height: Dimensions.paddingSmall),
+                        _breakdownRow(
+                          context,
+                          'Subtotal (After Discount)',
+                          '',
+                          cartController.subTotal,
+                          isBold: true,
+                        ),
                       ],
 
                     ]),
@@ -154,32 +175,53 @@ class CheckoutButtonWidget extends StatelessWidget {
                   padding: const EdgeInsets.symmetric(horizontal: Dimensions.paddingLarge, vertical: Dimensions.paddingSmall),
                   child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
 
-                    InkWell(
-                      onTap: () => cartController.setExpanded(!cartController.isExpanded),
-                      borderRadius: BorderRadius.circular(Dimensions.radiusDefault),
-                      child: Row(mainAxisSize: MainAxisSize.min, children: [
-                        Text('subtotal'.tr, style: context.subHeading.defaultSize.semiBold.overrideWith(color: context.textBaseMedium)),
-                        const SizedBox(width: Dimensions.padding2xSmall),
+                    Flexible(
+                      child: InkWell(
+                        onTap: () => cartController.setExpanded(!cartController.isExpanded),
+                        borderRadius: BorderRadius.circular(Dimensions.radiusDefault),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Row(mainAxisSize: MainAxisSize.min, children: [
+                              Text(
+                                (hasDiscount && isDiscountResolved) ? 'Subtotal (After Discount)' : 'subtotal'.tr,
+                                style: context.subHeading.defaultSize.semiBold.overrideWith(color: context.textBaseMedium),
+                              ),
+                              const SizedBox(width: Dimensions.padding2xSmall),
 
-                        Container(
-                          height: 24, width: 24,
-                          decoration: BoxDecoration(shape: BoxShape.circle, color: context.surfaceContainerLowest),
-                          alignment: Alignment.center,
-                          child: AnimatedRotation(
-                            turns: cartController.isExpanded ? 0.5 : 0,
-                            duration: const Duration(milliseconds: 250),
-                            child: Icon(Icons.keyboard_arrow_up, size: 18, color: Theme.of(context).textTheme.bodyLarge?.color),
-                          ),
+                              Container(
+                                height: 24, width: 24,
+                                decoration: BoxDecoration(shape: BoxShape.circle, color: context.surfaceContainerLowest),
+                                alignment: Alignment.center,
+                                child: AnimatedRotation(
+                                  turns: cartController.isExpanded ? 0.5 : 0,
+                                  duration: const Duration(milliseconds: 250),
+                                  child: Icon(Icons.keyboard_arrow_up, size: 18, color: Theme.of(context).textTheme.bodyLarge?.color),
+                                ),
+                              ),
+                            ]),
+                            if(hasDiscount && isDiscountResolved) ...[
+                              const SizedBox(height: 2),
+                              Text(
+                                'Original ${PriceConverter.convertPrice(originalSubtotal)} • Discount (-) ${PriceConverter.convertPrice(totalDiscount)}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: context.body.extraSmall.medium.overrideWith(color: const Color(0xFF16A34A)),
+                              ),
+                            ],
+                          ],
                         ),
-                      ]),
+                      ),
                     ),
+                    const SizedBox(width: Dimensions.paddingSmall),
 
                     Column(
                       crossAxisAlignment: CrossAxisAlignment.end,
                       children: isDiscountResolved ? [
                         PriceConverter.convertAnimationPrice(cartController.subTotal, textStyle: context.heading.extraLarge.strong.overrideWith(color: context.textNeutralDefault)),
                         if(hasDiscount)  Text(
-                          PriceConverter.convertPrice(cartController.subTotal + totalDiscount), textDirection: TextDirection.ltr,
+                          PriceConverter.convertPrice(originalSubtotal), textDirection: TextDirection.ltr,
                           style: context.subHeading.small.regular.copyWith(color: context.textBaseMedium, decoration: TextDecoration.lineThrough),
                         ),
                       ] : [
@@ -215,12 +257,19 @@ class CheckoutButtonWidget extends StatelessWidget {
     );
   }
 
-  Widget _breakdownRow(BuildContext context, String label, String sign, double amount) {
+  Widget _breakdownRow(BuildContext context, String label, String sign, double amount, {Color? valueColor, bool isBold = false}) {
+    final TextStyle labelStyle = isBold
+        ? context.heading.defaultSize.semiBold
+        : context.heading.defaultSize.overrideWith(fontWeight: AppWeight.regular, color: context.textBaseMedium);
+    final TextStyle priceStyle = isBold
+        ? context.heading.defaultSize.semiBold
+        : context.heading.defaultSize.overrideWith(fontWeight: AppWeight.regular, color: valueColor);
+
     return Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-      Text(label, style: context.heading.defaultSize.overrideWith(fontWeight: AppWeight.regular, color: context.textBaseMedium)),
+      Text(label, style: labelStyle),
       Row(children: [
-        Text('$sign ', style: context.heading.defaultSize.regular, textDirection: TextDirection.ltr),
-        PriceConverter.convertAnimationPrice(amount, textStyle: context.heading.defaultSize.overrideWith(fontWeight: AppWeight.regular)),
+        if(sign.isNotEmpty) Text('$sign ', style: priceStyle, textDirection: TextDirection.ltr),
+        PriceConverter.convertAnimationPrice(amount, textStyle: priceStyle),
       ]),
     ]);
   }

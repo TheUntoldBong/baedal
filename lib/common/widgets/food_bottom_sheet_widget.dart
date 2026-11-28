@@ -86,14 +86,10 @@ class _FoodBottomSheetWidgetState extends State<FoodBottomSheetWidget> {
   }
 
   void _shareProduct() {
-    if (product == null || AppConstants.webHostedUrl.isEmpty) return;
+    if (product == null || product?.id == null || AppConstants.webHostedUrl.isEmpty) return;
     final String productName = product?.name ?? 'Delicious Food';
     final String restaurantName = product?.restaurantName ?? '';
-    final String shareUrl = '${AppConstants.webHostedUrl}/share?type=item&id=${product?.id}'
-        '&name=${Uri.encodeComponent(productName)}'
-        '${restaurantName.isNotEmpty ? '&restaurant=${Uri.encodeComponent(restaurantName)}' : ''}'
-        '${product?.price != null ? '&price=${product!.price}' : ''}'
-        '${product?.imageFullUrl != null ? '&image=${Uri.encodeComponent(product!.imageFullUrl!)}' : ''}';
+    final String shareUrl = '${AppConstants.webHostedUrl}/i/${product!.id}';
 
     SharePlus.instance.share(ShareParams(
       text: 'Check out "$productName"${restaurantName.isNotEmpty ? ' from $restaurantName' : ''} on Baedal Food Delivery! Order now:\n$shareUrl',

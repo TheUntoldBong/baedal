@@ -11,6 +11,7 @@ import 'package:share_plus/share_plus.dart';
 import 'package:stackfood_multivendor/common/widgets/custom_app_bar_widget.dart';
 import 'package:stackfood_multivendor/common/widgets/not_logged_in_screen.dart';
 import 'package:stackfood_multivendor/features/auth/controllers/auth_controller.dart';
+import 'package:stackfood_multivendor/features/profile/controllers/profile_controller.dart';
 import 'package:stackfood_multivendor/features/refer_and_earn/controllers/refer_and_earn_controller.dart';
 import 'package:stackfood_multivendor/features/refer_and_earn/widgets/bottom_sheet_view_widget.dart';
 import 'package:stackfood_multivendor/features/splash/controllers/splash_controller.dart';
@@ -63,34 +64,26 @@ class _ReferAndEarnScreenState extends State<ReferAndEarnScreen> {
                   child: GetBuilder<ReferAndEarnController>(builder: (referAndEarnController) {
                     void shareText() {
                       final config = Get.find<SplashController>().configModel;
-                      final String refCode = referAndEarnController.userInfoModel?.refCode ?? '';
+                      String refCode = (referAndEarnController.userInfoModel?.refCode ?? '').trim();
+                      if (refCode.isEmpty && Get.isRegistered<ProfileController>()) {
+                        refCode = (Get.find<ProfileController>().userInfoModel?.refCode ?? '').trim();
+                      }
 
-                      String androidUrl = (config?.appUrlAndroid != null && config!.appUrlAndroid!.trim().isNotEmpty)
+                      final String androidUrl = (config?.appUrlAndroid != null && config!.appUrlAndroid!.trim().isNotEmpty)
                           ? config.appUrlAndroid!.trim()
                           : AppConstants.appUrlAndroidDefault;
 
-                      String iosUrl = (config?.appUrlIos != null && config!.appUrlIos!.trim().isNotEmpty)
+                      final String iosUrl = (config?.appUrlIos != null && config!.appUrlIos!.trim().isNotEmpty)
                           ? config.appUrlIos!.trim()
                           : AppConstants.appUrlIosDefault;
 
-                      StringBuffer buffer = StringBuffer();
-                      buffer.writeln('${'invite_friends_and_get_rewarded'.tr} - ${AppConstants.appName}!');
-                      buffer.writeln('${'referral_code'.tr}: $refCode');
-                      buffer.writeln();
-                      buffer.writeln('${'download_app_from_this_link'.tr}:');
-                      if (GetPlatform.isIOS) {
-                        if (iosUrl.isNotEmpty) {
-                          buffer.writeln('iOS: $iosUrl');
-                        }
-                        buffer.writeln('Android: $androidUrl');
-                      } else {
-                        buffer.writeln('Android: $androidUrl');
-                        if (iosUrl.isNotEmpty) {
-                          buffer.writeln('iOS: $iosUrl');
-                        }
-                      }
+                      final String shareMessage = 'Invite Friends and Get Rewarded! - ${AppConstants.appName}!\n'
+                          'Referral Code: $refCode\n\n'
+                          'Download app from this link:\n'
+                          'Android: $androidUrl\n'
+                          'iOS: $iosUrl';
 
-                      SharePlus.instance.share(ShareParams(text: buffer.toString().trim()));
+                      SharePlus.instance.share(ShareParams(text: shareMessage));
                     }
 
                     String appLink = (GetPlatform.isIOS)

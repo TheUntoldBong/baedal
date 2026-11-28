@@ -72,6 +72,11 @@ class DeepLinkHelper {
       return;
     }
 
+    // Never bypass mandatory Force Update screen
+    if (Get.currentRoute.startsWith(RouteHelper.update)) {
+      return;
+    }
+
     String? type;
     String? id;
     String? slug;
@@ -97,30 +102,30 @@ class DeepLinkHelper {
     // e.g. baedalfooddelivery://item?id=124 or baedalfooddelivery://restaurant?id=15
     if (uri.scheme == 'baedalfooddelivery') {
       if (type == null) {
-        if (uri.host == 'item' || uri.host == 'product') {
+        if (uri.host == 'i' || uri.host == 'item' || uri.host == 'product') {
           type = 'item';
-        } else if (uri.host == 'restaurant' || uri.host == 'restaurants') {
+        } else if (uri.host == 'r' || uri.host == 'restaurant' || uri.host == 'restaurants') {
           type = 'restaurant';
         } else if (uri.pathSegments.isNotEmpty) {
           String first = uri.pathSegments.first.toLowerCase();
-          if (first == 'item' || first == 'product') type = 'item';
-          if (first == 'restaurant' || first == 'restaurants') type = 'restaurant';
+          if (first == 'i' || first == 'item' || first == 'product') type = 'item';
+          if (first == 'r' || first == 'restaurant' || first == 'restaurants') type = 'restaurant';
         }
       }
     }
 
-    // 3. Path-based HTTPS App Links:
-    // e.g. https://baedalfooddelivery.com/item/124
-    // e.g. https://baedalfooddelivery.com/restaurants/pizzakar-s
+    // 3. Path-based HTTPS App Links / Short Links:
+    // e.g. https://baedalfooddelivery.com/i/124 or /item/124
+    // e.g. https://baedalfooddelivery.com/r/15 or /restaurants/pizzakar-s
     List<String> segments = uri.pathSegments;
     if (segments.isNotEmpty) {
       String first = segments.first.toLowerCase();
-      if (first == 'item' || first == 'product') {
+      if (first == 'i' || first == 'item' || first == 'product') {
         type = 'item';
         if (segments.length > 1) {
           id ??= segments[1];
         }
-      } else if (first == 'restaurant' || first == 'restaurants') {
+      } else if (first == 'r' || first == 'restaurant' || first == 'restaurants') {
         type = 'restaurant';
         if (segments.length > 1) {
           if (int.tryParse(segments[1]) != null) {

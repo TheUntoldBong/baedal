@@ -90,11 +90,15 @@
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="baedalfooddelivery.com" android:pathPrefix="/r" />
+                <data android:scheme="https" android:host="baedalfooddelivery.com" android:pathPrefix="/i" />
                 <data android:scheme="https" android:host="baedalfooddelivery.com" android:pathPrefix="/share" />
                 <data android:scheme="https" android:host="baedalfooddelivery.com" android:pathPrefix="/item" />
                 <data android:scheme="https" android:host="baedalfooddelivery.com" android:pathPrefix="/product" />
                 <data android:scheme="https" android:host="baedalfooddelivery.com" android:pathPrefix="/restaurants" />
                 <data android:scheme="https" android:host="baedalfooddelivery.com" android:pathPrefix="/restaurant" />
+                <data android:scheme="https" android:host="www.baedalfooddelivery.com" android:pathPrefix="/r" />
+                <data android:scheme="https" android:host="www.baedalfooddelivery.com" android:pathPrefix="/i" />
             </intent-filter>
 
             <!-- Deep Links: Custom URI Scheme Fallback -->

@@ -63,6 +63,7 @@ class BottomSectionWidget extends StatelessWidget {
 
   final double storeDiscount;
   final DiscountEligibilityModel? storeDiscountEligibility;
+  final double totalSavings;
 
   const BottomSectionWidget({
     super.key, required this.isCashOnDeliveryActive, required this.isDigitalPaymentActive,
@@ -76,7 +77,7 @@ class BottomSectionWidget extends StatelessWidget {
     required this.expansionTileController, required this.serviceFeeTooltipController, required this.referralDiscount, required this.extraPackagingAmount,
     required this.guestAddressController, required this.guestStreetNumberController, required this.guestHouseController, required this.guestFloorController,
     required this.proDiscount, required this.proDeliveryDiscount,
-    this.storeDiscount = 0, this.storeDiscountEligibility,
+    this.storeDiscount = 0, this.storeDiscountEligibility, this.totalSavings = 0,
   });
 
   @override
@@ -119,16 +120,24 @@ class BottomSectionWidget extends StatelessWidget {
 
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: Dimensions.paddingLarge),
-                child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                  Text(
-                    'total_amount'.tr,
-                    style: context.heading.large.medium.overrideWith(color: context.primary),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: Dimensions.paddingDefault, vertical: Dimensions.paddingSmall),
+                  decoration: BoxDecoration(
+                    color: context.primary.withValues(alpha: 0.08),
+                    borderRadius: BorderRadius.circular(Dimensions.radiusDefault),
+                    border: Border.all(color: context.primary.withValues(alpha: 0.3)),
                   ),
-                  PriceConverter.convertAnimationPrice(
-                    total,
-                    textStyle: context.heading.large.medium.overrideWith(color: context.primary),
-                  ),
-                ]),
+                  child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+                    Text(
+                      'To Pay',
+                      style: context.heading.large.strong.overrideWith(color: context.primary),
+                    ),
+                    PriceConverter.convertAnimationPrice(
+                      total,
+                      textStyle: context.heading.large.strong.overrideWith(color: context.primary),
+                    ),
+                  ]),
+                ),
               ),
 
               OrderPlaceButton(
@@ -412,6 +421,59 @@ class BottomSectionWidget extends StatelessWidget {
           padding: const EdgeInsets.symmetric(vertical: Dimensions.paddingSmall),
           child: Divider(thickness: 1),
         ) : const SizedBox(),
+
+        if (!checkoutController.subscriptionOrder) ...[
+          const SizedBox(height: Dimensions.paddingExtraSmall),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: Dimensions.paddingDefault, vertical: Dimensions.paddingSmall),
+            decoration: BoxDecoration(
+              color: context.primary.withValues(alpha: 0.09),
+              borderRadius: BorderRadius.circular(Dimensions.radiusDefault),
+              border: Border.all(color: context.primary.withValues(alpha: 0.35), width: 1.2),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Text(
+                          'To Pay',
+                          style: context.heading.large.strong.overrideWith(color: context.textNeutralDefault),
+                        ),
+                        if (checkoutController.taxIncluded == 1)
+                          Text(
+                            ' ${'vat_tax_inc'.tr}',
+                            style: context.body.extraSmall.regular.overrideWith(color: context.textBaseMedium),
+                          ),
+                      ],
+                    ),
+                    if (totalSavings > 0) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        '${'you_save'.tr} ${PriceConverter.convertPrice(totalSavings)}',
+                        style: context.body.extraSmall.semiBold.overrideWith(color: const Color(0xFF16A34A)),
+                      ),
+                    ],
+                  ],
+                ),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                  decoration: BoxDecoration(
+                    color: context.primary.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: PriceConverter.convertAnimationPrice(
+                    checkoutController.isPartialPay ? checkoutController.viewTotalPrice : total,
+                    textStyle: context.heading.extraLarge.strong.overrideWith(color: context.primary),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
 
         SizedBox(height: Dimensions.fontSizeLarge),
         const CheckoutCondition(),
