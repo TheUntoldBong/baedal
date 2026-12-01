@@ -18,10 +18,32 @@ import 'package:get/get.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:stackfood_multivendor/helper/route_helper.dart';
 
+enum LocationDetectResult { updated, keptExisting, outsideZone, permissionDenied }
+
 class LocationController extends GetxController implements GetxService {
   final LocationServiceInterface locationServiceInterface;
 
   LocationController({required this.locationServiceInterface});
+
+  static bool isValidAddressText(String? text) {
+    final trimmed = text?.trim() ?? '';
+    return trimmed.isNotEmpty && trimmed != 'Unknown Location Found';
+  }
+
+  static bool isValidAddress(AddressModel? address) {
+    return address != null &&
+        isValidAddressText(address.address) &&
+        (address.latitude?.trim().isNotEmpty ?? false) &&
+        (address.longitude?.trim().isNotEmpty ?? false) &&
+        (address.zoneIds?.isNotEmpty ?? false);
+  }
+
+  static bool isSavedAddress(AddressModel? address) {
+    return isValidAddress(address) &&
+        address!.id != null &&
+        address.id! > 0 &&
+        address.address?.trim() != 'Current Location';
+  }
 
   Position _position = Position(longitude: 0, latitude: 0, timestamp: DateTime.now(), accuracy: 1, altitude: 1, heading: 1, speed: 1, speedAccuracy: 1, altitudeAccuracy: 1, headingAccuracy: 1);
   Position get position => _position;
@@ -89,7 +111,7 @@ class LocationController extends GetxController implements GetxService {
     fromAddress ? _position = myPosition : _pickPosition = myPosition;
 
     locationServiceInterface.handleMapAnimation(mapController, myPosition);
-    String addressFromGeocode = await getAddressFromGeocode(LatLng(myPosition.latitude, myPosition.longitude));
+    String addressFromGeocode = await getAddressFromGeocode(LatLng(myPosition.latitude, myPosition.longitude), showSnackBar: showSnackBar);
     fromAddress ? _address = addressFromGeocode : _pickAddress = addressFromGeocode;
     ZoneResponseModel responseModel = await getZone(myPosition.latitude.toString(), myPosition.longitude.toString(), true, showSnackBar: showSnackBar);
     _buttonDisabled = !responseModel.isSuccess;
@@ -269,8 +291,8 @@ class LocationController extends GetxController implements GetxService {
     _mapController = mapController;
   }
 
-  Future<String> getAddressFromGeocode(LatLng latLng) async {
-    return await locationServiceInterface.getAddressFromGeocode(latLng);
+  Future<String> getAddressFromGeocode(LatLng latLng, {bool showSnackBar = true}) async {
+    return await locationServiceInterface.getAddressFromGeocode(latLng, showSnackBar: showSnackBar);
   }
 
   Future<List<PredictionModel>> searchLocation(String text) async {
@@ -294,6 +316,7 @@ class LocationController extends GetxController implements GetxService {
   }
 
   DateTime? _lastManualAddressSelectionTime;
+  bool _hasRequestedPermissionThisSession = false;
 
   void markManualAddressSelected() {
     _lastManualAddressSelectionTime = DateTime.now();
@@ -312,30 +335,48 @@ class LocationController extends GetxController implements GetxService {
     Get.find<CheckoutController>().clearPrevData();
   }
 
-  Future<void> autoDetectAndSelectNearestAddress({bool force = false}) async {
+  Future<LocationDetectResult> autoDetectAndSelectNearestAddress({bool force = false, bool promptPermission = false}) async {
     if (!force && _lastManualAddressSelectionTime != null) {
       if (DateTime.now().difference(_lastManualAddressSelectionTime!) < const Duration(minutes: 15)) {
-        return;
+        return LocationDetectResult.keptExisting;
       }
     }
 
     try {
-      bool serviceEnabled = await Geolocator.isLocationServiceEnabled();
-      if (!serviceEnabled) return;
-
       LocationPermission permission = await Geolocator.checkPermission();
+      if (permission == LocationPermission.denied && (force || (promptPermission && !_hasRequestedPermissionThisSession))) {
+        _hasRequestedPermissionThisSession = true;
+        permission = await Geolocator.requestPermission();
+      }
       if (permission == LocationPermission.denied || permission == LocationPermission.deniedForever) {
-        return;
+        return LocationDetectResult.permissionDenied;
       }
 
-      Position position = await Geolocator.getCurrentPosition(
-        locationSettings: const LocationSettings(
-          accuracy: LocationAccuracy.medium,
-          timeLimit: Duration(seconds: 4),
-        ),
-      );
+      bool serviceEnabled = await Geolocator.isLocationServiceEnabled();
+      if (!serviceEnabled) {
+        return LocationDetectResult.permissionDenied;
+      }
+
+      Position? position;
+      try {
+        position = await Geolocator.getCurrentPosition(
+          locationSettings: const LocationSettings(
+            accuracy: LocationAccuracy.medium,
+            timeLimit: Duration(seconds: 6),
+          ),
+        );
+      } catch (_) {
+        position = await Geolocator.getLastKnownPosition();
+      }
+      if (position == null) {
+        return LocationDetectResult.permissionDenied;
+      }
 
       AddressModel? currentActive = AddressHelper.getAddressFromSharedPref();
+      if (currentActive != null && !isValidAddress(currentActive)) {
+        await AddressHelper.clearAddressFromSharedPref();
+        currentActive = null;
+      }
 
       AddressModel? matchedSavedAddress;
       double minDistance = double.infinity;
@@ -344,12 +385,13 @@ class LocationController extends GetxController implements GetxService {
       if (AuthHelper.isLoggedIn()) {
         List<AddressModel>? addressList = Get.find<AddressController>().addressList;
         if (addressList == null || addressList.isEmpty) {
-          await Get.find<AddressController>().getAddressList(dataSource: DataSourceEnum.local);
+          await Get.find<AddressController>().getAddressList(dataSource: DataSourceEnum.client);
           addressList = Get.find<AddressController>().addressList;
         }
 
         if (addressList != null && addressList.isNotEmpty) {
           for (final addr in addressList) {
+            if (!isValidAddressText(addr.address)) continue;
             if (addr.latitude != null && addr.longitude != null) {
               double? lat = double.tryParse(addr.latitude!);
               double? lng = double.tryParse(addr.longitude!);
@@ -371,23 +413,27 @@ class LocationController extends GetxController implements GetxService {
       }
 
       if (matchedSavedAddress != null) {
-        if (currentActive != null && currentActive.id == matchedSavedAddress.id) {
-          return;
-        }
-        if (matchedSavedAddress.zoneId == null || matchedSavedAddress.zoneData == null) {
+        if (matchedSavedAddress.zoneId == null || matchedSavedAddress.zoneIds == null || matchedSavedAddress.zoneData == null) {
           ZoneResponseModel zoneResponse = await getZone(matchedSavedAddress.latitude, matchedSavedAddress.longitude, false);
           if (zoneResponse.isSuccess) {
             matchedSavedAddress.zoneId = zoneResponse.zoneIds[0];
             matchedSavedAddress.zoneIds = zoneResponse.zoneIds;
             matchedSavedAddress.zoneData = zoneResponse.zoneData;
+          } else {
+            matchedSavedAddress = null;
           }
         }
-        await switchActiveAddressSilently(matchedSavedAddress);
-        return;
+        if (matchedSavedAddress != null) {
+          if (currentActive != null && currentActive.id == matchedSavedAddress.id && isValidAddress(currentActive)) {
+            return LocationDetectResult.keptExisting;
+          }
+          await switchActiveAddressSilently(matchedSavedAddress);
+          return LocationDetectResult.updated;
+        }
       }
 
-      if (currentActive != null && currentActive.latitude != null && currentActive.longitude != null) {
-        double? activeLat = double.tryParse(currentActive.latitude!);
+      if (!force && isValidAddress(currentActive)) {
+        double? activeLat = double.tryParse(currentActive!.latitude!);
         double? activeLng = double.tryParse(currentActive.longitude!);
         if (activeLat != null && activeLng != null) {
           double distFromActive = Geolocator.distanceBetween(
@@ -397,29 +443,39 @@ class LocationController extends GetxController implements GetxService {
             activeLng,
           );
           if (distFromActive <= matchThresholdMeters) {
-            return;
+            return LocationDetectResult.keptExisting;
           }
         }
       }
 
-      String addressFromGeocode = await getAddressFromGeocode(LatLng(position.latitude, position.longitude));
       ZoneResponseModel response = await getZone(position.latitude.toString(), position.longitude.toString(), false);
-      if (response.isSuccess) {
+      if (response.isSuccess && response.zoneIds.isNotEmpty) {
+        String addressFromGeocode = await getAddressFromGeocode(
+          LatLng(position.latitude, position.longitude),
+          showSnackBar: false,
+        );
+        if (!isValidAddressText(addressFromGeocode)) {
+          addressFromGeocode = 'Current Location';
+        }
         AddressModel liveAddress = AddressModel(
           latitude: position.latitude.toString(),
           longitude: position.longitude.toString(),
           addressType: 'others',
-          zoneId: response.zoneIds.isNotEmpty ? response.zoneIds[0] : 0,
+          zoneId: response.zoneIds[0],
           zoneIds: response.zoneIds,
           address: addressFromGeocode,
           zoneData: response.zoneData,
         );
         await switchActiveAddressSilently(liveAddress);
+        return LocationDetectResult.updated;
       }
+
+      return LocationDetectResult.outsideZone;
     } catch (e) {
       if (kDebugMode) {
         debugPrint('[Location] autoDetect error: $e');
       }
+      return LocationDetectResult.keptExisting;
     }
   }
 

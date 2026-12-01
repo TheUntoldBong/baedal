@@ -202,7 +202,7 @@ class SplashController extends GetxController implements GetxService {
           });
         } else {
           final prefAddress = AddressHelper.getAddressFromSharedPref();
-          if (prefAddress != null && (prefAddress.address?.isNotEmpty ?? false)) {
+          if (LocationController.isValidAddress(prefAddress)) {
             Get.offNamed(RouteHelper.getInitialRoute(fromSplash: true));
           } else {
             Get.offNamed(RouteHelper.getAccessLocationRoute(page));

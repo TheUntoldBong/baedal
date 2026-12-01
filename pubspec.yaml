@@ -1,7 +1,7 @@
 name: stackfood_multivendor
 description: A new Flutter application.
 publish_to: 'none'
-version: 18.0.0+18
+version: 19.0.0+19
 
 environment:
   sdk: ^3.12.1

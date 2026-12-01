@@ -18,7 +18,8 @@ import 'package:stackfood_multivendor/util/images.dart';
 import 'package:stackfood_multivendor/util/styles.dart';
 
 class AddressBottomSheet extends StatelessWidget {
-  const AddressBottomSheet({super.key});
+  final bool isOutsideZone;
+  const AddressBottomSheet({super.key, this.isOutsideZone = false});
 
   @override
   Widget build(BuildContext context) {
@@ -55,8 +56,13 @@ class AddressBottomSheet extends StatelessWidget {
                   Text('select_your_address'.tr, style: context.heading.extraLarge.strong),
                   const SizedBox(height: Dimensions.paddingExtraSmall),
                   Text(
-                    'select_a_saved_address_or_add_a_new_one_to_continue'.tr,
-                    style: context.body.defaultSize.regular.overrideWith(color: context.textBaseMedium),
+                    isOutsideZone
+                        ? 'service_not_available_in_current_location'.tr
+                        : 'select_a_saved_address_or_add_a_new_one_to_continue'.tr,
+                    textAlign: TextAlign.center,
+                    style: context.body.defaultSize.regular.overrideWith(
+                      color: isOutsideZone ? context.error : context.textBaseMedium,
+                    ),
                   ),
                   const SizedBox(height: Dimensions.paddingOverLarge),
 
@@ -107,7 +113,7 @@ class AddressBottomSheet extends StatelessWidget {
                       separatorBuilder: (context, index) => Divider(height: Dimensions.paddingLarge,),
                       itemBuilder: (context, index) {
                         AddressModel address = addressController.addressList![index];
-                        bool selected = selectedAddress!.id == address.id;
+                        bool selected = selectedAddress?.id != null && selectedAddress!.id == address.id;
 
                         return InkWell(
                           onTap: () {

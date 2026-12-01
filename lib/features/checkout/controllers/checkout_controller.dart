@@ -8,8 +8,10 @@ import 'package:stackfood_multivendor/common/widgets/custom_bottom_sheet_widget.
 import 'package:stackfood_multivendor/common/widgets/custom_snackbar_widget.dart';
 import 'package:stackfood_multivendor/features/home/screens/home_screen.dart';
 import 'package:stackfood_multivendor/features/location/domain/models/zone_response_model.dart';
+import 'package:stackfood_multivendor/features/address/controllers/address_controller.dart';
 import 'package:stackfood_multivendor/features/address/domain/models/address_model.dart';
 import 'package:stackfood_multivendor/features/auth/controllers/auth_controller.dart';
+import 'package:stackfood_multivendor/helper/auth_helper.dart';
 import 'package:stackfood_multivendor/features/cart/controllers/cart_controller.dart';
 import 'package:stackfood_multivendor/features/checkout/domain/models/checkout_summary_body_model.dart';
 import 'package:stackfood_multivendor/features/checkout/domain/models/checkout_summary_model.dart';
@@ -56,6 +58,57 @@ class CheckoutController extends GetxController implements GetxService {
 
   bool _isLiveAddress = false;
   bool get isLiveAddress => _isLiveAddress;
+
+  bool isAddressInRestaurantZone(AddressModel? addressModel) {
+    final int? restZoneId = _restaurant?.zoneId;
+    if (addressModel == null) return false;
+    if (restZoneId == null) {
+      return (addressModel.zoneIds?.isNotEmpty ?? false) || (addressModel.zoneId != null && addressModel.zoneId! > 0);
+    }
+    if (addressModel.zoneIds != null && addressModel.zoneIds!.isNotEmpty) {
+      return addressModel.zoneIds!.contains(restZoneId);
+    }
+    return addressModel.zoneId == restZoneId;
+  }
+
+  bool get hasSavedDeliveryAddress {
+    if (_isLiveAddress || !LocationController.isSavedAddress(_address)) {
+      return false;
+    }
+    final addressList = Get.find<AddressController>().addressList;
+    if (addressList != null) {
+      return addressList.any((a) => a.id == _address!.id);
+    }
+    return true;
+  }
+
+  AddressModel? findMatchingSavedAddress(AddressModel? referenceAddress, {double maxDistanceMeters = 400.0}) {
+    final addressList = Get.find<AddressController>().addressList;
+    if (addressList == null || addressList.isEmpty) return null;
+
+    final double? refLat = double.tryParse(referenceAddress?.latitude ?? '');
+    final double? refLng = double.tryParse(referenceAddress?.longitude ?? '');
+
+    AddressModel? bestMatch;
+    double bestDist = double.infinity;
+
+    for (final addr in addressList) {
+      if (!LocationController.isSavedAddress(addr)) continue;
+      if (!isAddressInRestaurantZone(addr)) continue;
+      if (refLat != null && refLng != null && addr.latitude != null && addr.longitude != null) {
+        final lat = double.tryParse(addr.latitude!);
+        final lng = double.tryParse(addr.longitude!);
+        if (lat != null && lng != null) {
+          final dist = Geolocator.distanceBetween(refLat, refLng, lat, lng);
+          if (dist <= maxDistanceMeters && dist < bestDist) {
+            bestDist = dist;
+            bestMatch = addr;
+          }
+        }
+      }
+    }
+    return bestMatch;
+  }
 
   Restaurant? _restaurant;
   Restaurant? get restaurant => _restaurant;
@@ -626,10 +679,22 @@ class CheckoutController extends GetxController implements GetxService {
   Future<void> initCheckoutData(int? restaurantID) async {
     Get.find<CouponController>().removeCouponData(false);
 
-    // Seed saved address immediately so distance and checkout UI render without delay
+    // Clear invalid sentinel address if previously cached
+    if (_address != null && !LocationController.isValidAddress(_address)) {
+      _address = null;
+    }
+
+    // Seed valid active address immediately so distance and checkout UI render without delay
     AddressModel? initialAddress = _address ?? AddressHelper.getAddressFromSharedPref();
-    if (initialAddress != null) {
-      insertAddresses(initialAddress, notify: false, isLive: false);
+    if (initialAddress != null && LocationController.isValidAddress(initialAddress)) {
+      final matchedSaved = (AuthHelper.isLoggedIn() && !AuthHelper.isGuestLoggedIn())
+          ? findMatchingSavedAddress(initialAddress)
+          : null;
+      insertAddresses(
+        matchedSaved ?? initialAddress,
+        notify: false,
+        isLive: matchedSaved == null && !LocationController.isSavedAddress(initialAddress),
+      );
     }
 
     await Get.find<RestaurantController>().getRestaurantDetails(Restaurant(id: restaurantID));
@@ -639,8 +704,8 @@ class CheckoutController extends GetxController implements GetxService {
       getDistanceFromRestaurant(rest);
     }
 
-    // Only query live location if no address exists yet, with a strict non-blocking timeout
-    if (_address == null) {
+    // Only query live location if no valid address exists yet, with a strict non-blocking timeout
+    if (_address == null || !LocationController.isValidAddress(_address)) {
       await initLiveAddress(force: false);
     }
   }
@@ -676,10 +741,19 @@ class CheckoutController extends GetxController implements GetxService {
             .timeout(const Duration(seconds: 4), onTimeout: () {
           return AddressHelper.getAddressFromSharedPref() ?? AddressModel();
         });
-        if (liveAddress.latitude != null && liveAddress.longitude != null) {
-          _isLiveAddress = true;
-          insertAddresses(liveAddress, notify: true, isLive: true);
-          await AddressHelper.saveAddressInSharedPref(liveAddress);
+        if (LocationController.isValidAddress(liveAddress)) {
+          final matchedSaved = (AuthHelper.isLoggedIn() && !AuthHelper.isGuestLoggedIn())
+              ? findMatchingSavedAddress(liveAddress)
+              : null;
+          if (matchedSaved != null) {
+            _isLiveAddress = false;
+            insertAddresses(matchedSaved, notify: true, isLive: false);
+            await AddressHelper.saveAddressInSharedPref(matchedSaved);
+          } else {
+            _isLiveAddress = true;
+            insertAddresses(liveAddress, notify: true, isLive: true);
+            await AddressHelper.saveAddressInSharedPref(liveAddress);
+          }
           _isLiveLocationLoading = false;
           update();
           return;

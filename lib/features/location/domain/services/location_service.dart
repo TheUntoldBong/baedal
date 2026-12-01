@@ -92,8 +92,8 @@ class LocationService implements LocationServiceInterface{
   }
 
   @override
-  Future<String> getAddressFromGeocode(LatLng latLng) async {
-    return await locationRepoInterface.getAddressFromGeocode(latLng);
+  Future<String> getAddressFromGeocode(LatLng latLng, {bool showSnackBar = true}) async {
+    return await locationRepoInterface.getAddressFromGeocode(latLng, showSnackBar: showSnackBar);
   }
 
   @override

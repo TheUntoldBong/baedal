@@ -1,4 +1,4 @@
-﻿import 'dart:async';
+import 'dart:async';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:stackfood_multivendor/common/widgets/no_internet_screen_widget.dart';
 import 'package:stackfood_multivendor/features/auth/controllers/auth_controller.dart';
@@ -68,8 +68,12 @@ class SplashScreenState extends State<SplashScreen> with TickerProviderStateMixi
     });
 
     Get.find<SplashController>().initSharedData();
-    if(AddressHelper.getAddressFromSharedPref() != null && (AddressHelper.getAddressFromSharedPref()!.zoneIds == null
-        || AddressHelper.getAddressFromSharedPref()!.zoneData == null)) {
+    final cachedAddress = AddressHelper.getAddressFromSharedPref();
+    if(cachedAddress != null && (cachedAddress.zoneIds == null
+        || cachedAddress.zoneData == null
+        || cachedAddress.address == null
+        || cachedAddress.address!.trim().isEmpty
+        || cachedAddress.address!.trim() == 'Unknown Location Found')) {
       AddressHelper.clearAddressFromSharedPref();
     }
     if(Get.find<AuthController>().isGuestLoggedIn() || Get.find<AuthController>().isLoggedIn()) {

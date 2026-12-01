@@ -8,19 +8,30 @@ import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:stackfood_multivendor/common/widgets/custom_ink_well_widget.dart';
 import 'package:stackfood_multivendor/common/widgets/custom_loader_widget.dart';
 import 'package:stackfood_multivendor/common/widgets/custom_snackbar_widget.dart';
+import 'package:stackfood_multivendor/common/widgets/custom_bottom_sheet_widget.dart';
 import 'package:stackfood_multivendor/features/address/controllers/address_controller.dart';
 import 'package:stackfood_multivendor/features/address/domain/models/address_model.dart';
 import 'package:stackfood_multivendor/features/address/screens/set_location_screen.dart';
 import 'package:stackfood_multivendor/features/checkout/controllers/checkout_controller.dart';
+import 'package:stackfood_multivendor/features/checkout/widgets/quick_save_address_bottom_sheet.dart';
 import 'package:stackfood_multivendor/features/location/controllers/location_controller.dart';
 import 'package:stackfood_multivendor/features/location/widgets/permission_dialog.dart';
 import 'package:stackfood_multivendor/helper/address_helper.dart';
+import 'package:stackfood_multivendor/helper/auth_helper.dart';
 import 'package:stackfood_multivendor/helper/responsive_helper.dart';
 import 'package:stackfood_multivendor/helper/route_helper.dart';
 import 'package:stackfood_multivendor/util/dimensions.dart';
 import 'package:stackfood_multivendor/util/images.dart';
 import 'package:stackfood_multivendor/util/styles.dart';
 import 'package:stackfood_multivendor/common/widgets/adaptive_dialog_widget.dart';
+
+Future<void> showSavedAddressBottomSheet() async {
+  if (ResponsiveHelper.isDesktop(Get.context)) {
+    await Get.dialog(const Dialog(backgroundColor: Colors.transparent, child: SavedAddressBottomSheet()));
+  } else {
+    showCustomBottomSheet(child: const SavedAddressBottomSheet());
+  }
+}
 
 class SavedAddressBottomSheet extends StatefulWidget {
   const SavedAddressBottomSheet({super.key});
@@ -42,6 +53,22 @@ class _SavedAddressBottomSheetState extends State<SavedAddressBottomSheet> {
         }
 
         if (addressModel.zoneIds != null && addressModel.zoneIds!.isNotEmpty) {
+          final bool isLoggedInCustomer = AuthHelper.isLoggedIn() && !AuthHelper.isGuestLoggedIn();
+          if (isLoggedInCustomer) {
+            if (!checkoutController.isAddressInRestaurantZone(addressModel)) {
+              showCustomSnackBar('your_selected_location_is_from_different_zone'.tr);
+              return;
+            }
+            final matchedSaved = checkoutController.findMatchingSavedAddress(addressModel);
+            if (matchedSaved != null) {
+              _selectSavedAddress(matchedSaved, checkoutController);
+              return;
+            }
+            Get.back(); // dismiss bottom sheet
+            await showQuickSaveAddressBottomSheet(initialAddress: addressModel);
+            return;
+          }
+
           checkoutController.insertAddresses(addressModel, notify: true, isLive: true);
           await AddressHelper.saveAddressInSharedPref(addressModel);
 
@@ -75,6 +102,31 @@ class _SavedAddressBottomSheetState extends State<SavedAddressBottomSheet> {
       arguments: SetLocationScreen(initialAddress: checkoutController.addressController.text.trim()),
     );
     if (address != null && address is AddressModel) {
+      final bool isLoggedInCustomer = AuthHelper.isLoggedIn() && !AuthHelper.isGuestLoggedIn();
+      if (isLoggedInCustomer) {
+        if (!checkoutController.isAddressInRestaurantZone(address)) {
+          showCustomSnackBar('your_selected_location_is_from_different_zone'.tr);
+          return;
+        }
+        final matchedSaved = checkoutController.findMatchingSavedAddress(address);
+        if (matchedSaved != null) {
+          checkoutController.insertAddresses(matchedSaved, notify: true, isLive: false);
+          await AddressHelper.saveAddressInSharedPref(matchedSaved);
+          if (checkoutController.restaurant != null && matchedSaved.latitude != null && matchedSaved.longitude != null) {
+            double? lat = double.tryParse(matchedSaved.latitude!);
+            double? lng = double.tryParse(matchedSaved.longitude!);
+            double? rLat = double.tryParse(checkoutController.restaurant!.latitude ?? '');
+            double? rLng = double.tryParse(checkoutController.restaurant!.longitude ?? '');
+            if (lat != null && lng != null && rLat != null && rLng != null) {
+              checkoutController.getDistanceInKM(LatLng(lat, lng), LatLng(rLat, rLng));
+            }
+          }
+          return;
+        }
+        await showQuickSaveAddressBottomSheet(initialAddress: address);
+        return;
+      }
+
       checkoutController.insertAddresses(address, notify: true, isLive: false);
       await AddressHelper.saveAddressInSharedPref(address);
 
@@ -199,7 +251,9 @@ class _SavedAddressBottomSheetState extends State<SavedAddressBottomSheet> {
                             ]),
                             const SizedBox(height: 2),
                             Text(
-                              'Deliver to current live GPS location',
+                              (AuthHelper.isLoggedIn() && !AuthHelper.isGuestLoggedIn())
+                                  ? 'Use & save your current GPS location'
+                                  : 'Deliver to current live GPS location',
                               style: context.body.small.regular.overrideWith(color: context.textBaseMedium),
                             ),
                           ]),
@@ -264,11 +318,12 @@ class _SavedAddressBottomSheetState extends State<SavedAddressBottomSheet> {
                           Get.back();
                           var address = await Get.toNamed(RouteHelper.getAddAddressRoute(true, checkoutController.restaurant?.zoneId));
                           if (address != null && address is AddressModel) {
-                            checkoutController.insertAddresses(address, notify: true, isLive: false);
-                            await AddressHelper.saveAddressInSharedPref(address);
-                            if (checkoutController.restaurant != null && address.latitude != null && address.longitude != null) {
-                              double? lat = double.tryParse(address.latitude!);
-                              double? lng = double.tryParse(address.longitude!);
+                            final resolvedAddress = checkoutController.findMatchingSavedAddress(address, maxDistanceMeters: 100.0) ?? address;
+                            checkoutController.insertAddresses(resolvedAddress, notify: true, isLive: false);
+                            await AddressHelper.saveAddressInSharedPref(resolvedAddress);
+                            if (checkoutController.restaurant != null && resolvedAddress.latitude != null && resolvedAddress.longitude != null) {
+                              double? lat = double.tryParse(resolvedAddress.latitude!);
+                              double? lng = double.tryParse(resolvedAddress.longitude!);
                               double? rLat = double.tryParse(checkoutController.restaurant!.latitude ?? '');
                               double? rLng = double.tryParse(checkoutController.restaurant!.longitude ?? '');
                               if (lat != null && lng != null && rLat != null && rLng != null) {

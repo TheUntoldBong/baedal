@@ -250,10 +250,12 @@ class _UpdateProfileScreenState extends State<UpdateProfileScreen> {
                     focusNode: _emailFocus,
                     inputType: TextInputType.emailAddress,
                     prefixIcon: CupertinoIcons.mail_solid,
-                    labelText: 'email'.tr,
-                    required: true,
-                    validator: (value) => ValidateCheck.validateEmail(value),
-                    suffixImage: profileController.userInfoModel!.isEmailVerified! && profileController.userInfoModel!.email == _emailController.text
+                    labelText: '${'email'.tr} (${'optional'.tr})',
+                    required: false,
+                    validator: (value) => (value != null && value.trim().isNotEmpty) ? ValidateCheck.validateEmail(value) : null,
+                    suffixImage: _emailController.text.trim().isEmpty
+                        ? null
+                        : profileController.userInfoModel!.isEmailVerified! && profileController.userInfoModel!.email == _emailController.text
                         ?  Images.verifiedIcon
                         : Get.find<SplashController>().configModel!.centralizeLoginSetup!.emailVerificationStatus!
                         ? Images.unVerifiedIcon
@@ -426,17 +428,19 @@ class _UpdateProfileScreenState extends State<UpdateProfileScreen> {
 
                         Row(children: [
 
-                          Expanded(
+                            Expanded(
                             child: CustomTextFieldWidget(
                               titleText: 'enter_email'.tr,
                               controller: _emailController,
                               focusNode: _emailFocus,
                               inputType: TextInputType.emailAddress,
                               prefixIcon: CupertinoIcons.mail_solid,
-                              labelText: 'email'.tr,
-                              required: true,
-                              validator: (value) => ValidateCheck.validateEmail(value),
-                              suffixImage: profileController.userInfoModel!.isEmailVerified! && profileController.userInfoModel!.email == _emailController.text
+                              labelText: '${'email'.tr} (${'optional'.tr})',
+                              required: false,
+                              validator: (value) => (value != null && value.trim().isNotEmpty) ? ValidateCheck.validateEmail(value) : null,
+                              suffixImage: _emailController.text.trim().isEmpty
+                                  ? null
+                                  : profileController.userInfoModel!.isEmailVerified! && profileController.userInfoModel!.email == _emailController.text
                                   ? Images.verifiedIcon
                                   : Get.find<SplashController>().configModel!.centralizeLoginSetup!.emailVerificationStatus!
                                   ? Images.unVerifiedIcon : null,
@@ -524,9 +528,7 @@ class _UpdateProfileScreenState extends State<UpdateProfileScreen> {
       showCustomSnackBar('enter_your_name'.tr);
     }else if(!phoneValid.isValid) {
       showCustomSnackBar('invalid_phone_number'.tr);
-    }else if (email.isEmpty) {
-      showCustomSnackBar('enter_email_address'.tr);
-    }else if (!GetUtils.isEmail(email)) {
+    }else if (email.isNotEmpty && !GetUtils.isEmail(email)) {
       showCustomSnackBar('enter_a_valid_email_address'.tr);
     }else if (phoneNumber.isEmpty) {
       showCustomSnackBar('enter_phone_number'.tr);

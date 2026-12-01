@@ -1,13 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:stackfood_multivendor/common/widgets/custom_asset_image_widget.dart';
-import 'package:stackfood_multivendor/common/widgets/custom_bottom_sheet_widget.dart';
 import 'package:stackfood_multivendor/common/widgets/custom_text_field_widget.dart';
+import 'package:stackfood_multivendor/features/address/controllers/address_controller.dart';
 import 'package:stackfood_multivendor/features/address/domain/models/address_model.dart';
 import 'package:stackfood_multivendor/features/checkout/controllers/checkout_controller.dart';
 import 'package:stackfood_multivendor/features/checkout/widgets/delivery_address_bottom_sheet.dart';
+import 'package:stackfood_multivendor/features/checkout/widgets/quick_save_address_bottom_sheet.dart';
 import 'package:stackfood_multivendor/features/checkout/widgets/saved_address_bottom_sheet.dart';
 import 'package:stackfood_multivendor/features/location/controllers/location_controller.dart';
+import 'package:stackfood_multivendor/helper/auth_helper.dart';
 import 'package:stackfood_multivendor/helper/responsive_helper.dart';
 import 'package:stackfood_multivendor/helper/route_helper.dart';
 import 'package:stackfood_multivendor/util/color_resources.dart';
@@ -55,11 +57,17 @@ class _DeliverySectionState extends State<DeliverySection> {
   }
 
   void _onEditAddressTap(CheckoutController checkoutController) {
-    if(ResponsiveHelper.isDesktop(context)) {
-      Get.dialog(const Dialog(backgroundColor: Colors.transparent, child: SavedAddressBottomSheet()));
-    } else {
-      showCustomBottomSheet(child: const SavedAddressBottomSheet());
+    final bool isLoggedInCustomer = AuthHelper.isLoggedIn() && !AuthHelper.isGuestLoggedIn();
+    final bool hasNoSavedAddresses = Get.find<AddressController>().addressList?.isEmpty ?? true;
+    if (isLoggedInCustomer &&
+        !checkoutController.hasSavedDeliveryAddress &&
+        hasNoSavedAddresses &&
+        checkoutController.address != null &&
+        checkoutController.isAddressInRestaurantZone(checkoutController.address)) {
+      showQuickSaveAddressBottomSheet(initialAddress: checkoutController.address);
+      return;
     }
+    showSavedAddressBottomSheet();
   }
 
   @override
@@ -115,7 +123,19 @@ class _DeliverySectionState extends State<DeliverySection> {
                                 "delivery_address".tr,
                                 style: context.heading.large.strong,
                               ),
-                              if (checkoutController.isLiveAddress)
+                              if (AuthHelper.isLoggedIn() && !AuthHelper.isGuestLoggedIn() && !checkoutController.hasSavedDeliveryAddress)
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                  decoration: BoxDecoration(
+                                    color: Colors.orange.withValues(alpha: 0.14),
+                                    borderRadius: BorderRadius.circular(4),
+                                  ),
+                                  child: const Text(
+                                    'Save Required',
+                                    style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: Colors.deepOrange),
+                                  ),
+                                )
+                              else if (checkoutController.isLiveAddress)
                                 Container(
                                   padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                                   decoration: BoxDecoration(
@@ -156,10 +176,21 @@ class _DeliverySectionState extends State<DeliverySection> {
                     Text(
                       checkoutController.isLiveLocationLoading && checkoutController.addressController.text.trim().isEmpty
                           ? 'fetching_location'.tr
-                          : checkoutController.addressController.text.trim(),
+                          : LocationController.isValidAddressText(checkoutController.addressController.text)
+                              ? checkoutController.addressController.text.trim()
+                              : 'not_set_yet'.tr,
                       style: context.subHeading.defaultSize.regular.overrideWith(color: context.textBaseMedium),
                       maxLines: 2, overflow: TextOverflow.ellipsis,
                     ),
+
+                    if (AuthHelper.isLoggedIn() && !AuthHelper.isGuestLoggedIn() && !checkoutController.hasSavedDeliveryAddress)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 6),
+                        child: Text(
+                          'Tap to save or select a delivery address before placing your order.',
+                          style: context.body.extraSmall.semiBold.overrideWith(color: Colors.deepOrange),
+                        ),
+                      ),
 
                     checkoutController.needCoverageAreaSelection ? Padding(
                       padding: const EdgeInsets.only(top: Dimensions.paddingSmall),

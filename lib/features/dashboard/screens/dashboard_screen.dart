@@ -15,6 +15,7 @@ import 'package:stackfood_multivendor/features/cart/controllers/cart_controller.
 import 'package:stackfood_multivendor/features/cart/screens/cart_bundle_list_screen.dart';
 import 'package:stackfood_multivendor/features/checkout/widgets/congratulation_dialogue.dart';
 import 'package:stackfood_multivendor/features/dashboard/controllers/dashboard_controller.dart';
+import 'package:stackfood_multivendor/features/dashboard/widgets/address_bottom_sheet.dart';
 import 'package:stackfood_multivendor/features/dashboard/widgets/bottom_nav_item.dart';
 import 'package:stackfood_multivendor/features/notification/controllers/notification_controller.dart';
 import 'package:stackfood_multivendor/features/profile/controllers/profile_controller.dart';
@@ -32,6 +33,7 @@ import 'package:stackfood_multivendor/features/order/controllers/order_controlle
 import 'package:stackfood_multivendor/features/order/domain/models/my_order_model.dart';
 import 'package:stackfood_multivendor/features/order/screens/order_screen.dart';
 import 'package:stackfood_multivendor/features/splash/controllers/splash_controller.dart';
+import 'package:stackfood_multivendor/helper/address_helper.dart';
 import 'package:stackfood_multivendor/helper/responsive_helper.dart';
 import 'package:stackfood_multivendor/util/dimensions.dart';
 
@@ -52,6 +54,7 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
   bool _canExit = GetPlatform.isWeb ? true : false;
   late bool _isLogin;
   bool active = false;
+  bool _hasShownAutoLocationSheet = false;
 
   @override
   void initState() {
@@ -97,9 +100,35 @@ class DashboardScreenState extends State<DashboardScreen> with WidgetsBindingObs
     });
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      Get.find<LocationController>().autoDetectAndSelectNearestAddress();
+      _handleAutoLocationOnOpen(promptPermission: true);
     });
 
+  }
+
+  Future<void> _handleAutoLocationOnOpen({bool promptPermission = false}) async {
+    final result = await Get.find<LocationController>().autoDetectAndSelectNearestAddress(
+      promptPermission: promptPermission,
+    );
+    if (!mounted) return;
+    final hasValidActiveAddress = LocationController.isValidAddress(AddressHelper.getAddressFromSharedPref());
+    if (result == LocationDetectResult.outsideZone ||
+        (result == LocationDetectResult.permissionDenied && !hasValidActiveAddress)) {
+      _showAutoLocationBottomSheet(isOutsideZone: result == LocationDetectResult.outsideZone);
+    }
+  }
+
+  void _showAutoLocationBottomSheet({bool isOutsideZone = false}) {
+    if (_hasShownAutoLocationSheet || !mounted) return;
+    if ((Get.isBottomSheetOpen ?? false) || (Get.isDialogOpen ?? false)) return;
+    _hasShownAutoLocationSheet = true;
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => AddressBottomSheet(isOutsideZone: isOutsideZone),
+    ).then((_) {
+      if (mounted) setState(() {});
+    });
   }
 
   @override

@@ -37,7 +37,7 @@ class AddressService implements AddressServiceInterface{
       responseModel = ResponseModel(false, 'your_selected_location_is_from_different_zone'.tr);
     }
     if (responseModel.isSuccess) {
-      Get.find<AddressController>().getAddressList();
+      await Get.find<AddressController>().getAddressList(dataSource: DataSourceEnum.client);
     }
     return responseModel;
   }

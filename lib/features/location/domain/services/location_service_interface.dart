@@ -9,7 +9,7 @@ abstract class LocationServiceInterface{
   Future<ZoneResponseModel> getZone(String? lat, String? lng);
   void handleTopicSubscription(AddressModel? savedAddress, AddressModel? address);
   Future<LatLng> getLatLng(String id);
-  Future<String> getAddressFromGeocode(LatLng latLng);
+  Future<String> getAddressFromGeocode(LatLng latLng, {bool showSnackBar = true});
   Future<List<PredictionModel>> searchLocation(String text);
   void checkLocationPermission(Function onTap);
   void handleRoute( bool fromSignUp, String? route, bool canRoute, {int? restaurantId, bool isDesktop = false});

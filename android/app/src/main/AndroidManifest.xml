@@ -50,7 +50,7 @@
         android:usesCleartextTraffic="true"
         android:icon="@mipmap/ic_launcher">
         <meta-data android:name="com.google.android.geo.API_KEY"
-            android:value="AIzaSyBm324WP5IrhHPc34QeYunXCzxryVwr9tU"/>
+            android:value="AIzaSyAbc3ALCJAadpTH8zh4Iqbaaml_c-3aGXw"/>
 
         <activity
             android:name=".MainActivity"

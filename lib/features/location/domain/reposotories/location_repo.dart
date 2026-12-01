@@ -27,13 +27,15 @@ class LocationRepo implements LocationRepoInterface {
   }
 
   @override
-  Future<String> getAddressFromGeocode(LatLng latLng) async {
-    Response response = await apiClient.getData('${AppConstants.geocodeUri}?lat=${latLng.latitude}&lng=${latLng.longitude}');
+  Future<String> getAddressFromGeocode(LatLng latLng, {bool showSnackBar = true}) async {
+    Response response = await apiClient.getData('${AppConstants.geocodeUri}?lat=${latLng.latitude}&lng=${latLng.longitude}', handleError: showSnackBar);
     String address = 'Unknown Location Found';
-    if(response.statusCode == 200 && response.body['status'] == 'OK') {
+    if(response.statusCode == 200 && response.body is Map && response.body['status'] == 'OK'
+        && response.body['results'] is List && (response.body['results'] as List).isNotEmpty) {
       address = response.body['results'][0]['formatted_address'].toString();
-    }else {
-      showCustomSnackBar(response.body['error_message'] ?? response.bodyString);
+    }else if(showSnackBar) {
+      final dynamic errorMsg = response.body is Map ? response.body['error_message'] : null;
+      showCustomSnackBar(errorMsg ?? response.bodyString ?? 'Unable to fetch location');
     }
     return address;
   }

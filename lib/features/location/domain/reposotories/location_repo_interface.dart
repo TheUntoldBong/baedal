@@ -5,7 +5,7 @@ import 'package:google_maps_flutter/google_maps_flutter.dart';
 
 abstract class LocationRepoInterface extends RepositoryInterface {
   Future<ZoneResponseModel> getZone(String? lat, String? lng);
-  Future<String> getAddressFromGeocode(LatLng latLng);
+  Future<String> getAddressFromGeocode(LatLng latLng, {bool showSnackBar = true});
   Future<Response> searchLocation(String text);
   Future<Response> updateZone();
 }

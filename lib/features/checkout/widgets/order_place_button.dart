@@ -9,9 +9,12 @@ import 'package:stackfood_multivendor/features/checkout/widgets/payment_method_b
 import 'package:stackfood_multivendor/features/coupon/controllers/coupon_controller.dart';
 import 'package:stackfood_multivendor/features/profile/controllers/profile_controller.dart';
 import 'package:stackfood_multivendor/features/splash/controllers/splash_controller.dart';
+import 'package:stackfood_multivendor/features/address/controllers/address_controller.dart';
 import 'package:stackfood_multivendor/features/address/domain/models/address_model.dart';
 import 'package:stackfood_multivendor/features/cart/domain/models/cart_model.dart';
 import 'package:stackfood_multivendor/features/auth/controllers/auth_controller.dart';
+import 'package:stackfood_multivendor/features/checkout/widgets/quick_save_address_bottom_sheet.dart';
+import 'package:stackfood_multivendor/features/checkout/widgets/saved_address_bottom_sheet.dart';
 import 'package:stackfood_multivendor/features/location/controllers/location_controller.dart';
 import 'package:stackfood_multivendor/helper/address_helper.dart';
 import 'package:stackfood_multivendor/helper/date_converter.dart';
@@ -283,8 +286,23 @@ class OrderPlaceButton extends StatelessWidget {
     } else if(isGuestLogIn && guestNumberController.text.isEmpty){
       showCustomSnackBar('please_enter_contact_person_number'.tr);
       return true;
-    }  else if((isGuestLogIn && checkoutController.orderType == OrderType.delivery.name) && checkoutController.addressController.text.trim().isEmpty){
+    }  else if((isGuestLogIn && checkoutController.orderType == OrderType.delivery.name) && !LocationController.isValidAddressText(checkoutController.addressController.text.trim())){
       showCustomSnackBar('please_setup_your_delivery_address_first'.tr);
+      return true;
+    } else if(!isGuestLogIn && checkoutController.orderType == OrderType.delivery.name && !checkoutController.hasSavedDeliveryAddress) {
+      showCustomSnackBar('Please save your delivery address to place an order');
+      final bool hasNoSavedAddresses = Get.find<AddressController>().addressList?.isEmpty ?? true;
+      if (hasNoSavedAddresses &&
+          checkoutController.address != null &&
+          checkoutController.isAddressInRestaurantZone(checkoutController.address)) {
+        showQuickSaveAddressBottomSheet(initialAddress: checkoutController.address);
+      } else {
+        showSavedAddressBottomSheet();
+      }
+      return true;
+    } else if(!isGuestLogIn && checkoutController.orderType == OrderType.delivery.name && !checkoutController.isAddressInRestaurantZone(checkoutController.address)) {
+      showCustomSnackBar('your_selected_location_is_from_different_zone'.tr);
+      showSavedAddressBottomSheet();
       return true;
     } else if(checkoutController.needCoverageAreaSelection && checkoutController.selectedCoverageArea == null) {
       showCustomSnackBar(checkoutController.isZipCodeWiseDelivery ? 'please_select_zip_code'.tr : 'please_select_area'.tr);

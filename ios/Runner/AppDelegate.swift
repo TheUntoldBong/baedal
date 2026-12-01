@@ -11,7 +11,7 @@ import FirebaseMessaging
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
     FirebaseApp.configure()
-    GMSServices.provideAPIKey("AIzaSyBm324WP5IrhHPc34QeYunXCzxryVwr9tU")
+    GMSServices.provideAPIKey("AIzaSyAbc3ALCJAadpTH8zh4Iqbaaml_c-3aGXw")
     
     if #available(iOS 10.0, *) {
       UNUserNotificationCenter.current().delegate = self

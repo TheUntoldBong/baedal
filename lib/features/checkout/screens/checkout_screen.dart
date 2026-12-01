@@ -19,6 +19,8 @@ import 'package:stackfood_multivendor/features/checkout/widgets/savings_celebrat
 import 'package:stackfood_multivendor/features/checkout/widgets/checkout_screen_shimmer_view.dart';
 import 'package:stackfood_multivendor/features/checkout/widgets/guest_login_bottom_sheet.dart';
 import 'package:stackfood_multivendor/features/checkout/widgets/order_place_button.dart';
+import 'package:stackfood_multivendor/features/checkout/widgets/quick_save_address_bottom_sheet.dart';
+import 'package:stackfood_multivendor/features/checkout/widgets/saved_address_bottom_sheet.dart';
 import 'package:stackfood_multivendor/features/checkout/widgets/top_section_widget.dart';
 import 'package:stackfood_multivendor/features/coupon/controllers/coupon_controller.dart';
 import 'package:stackfood_multivendor/features/happy_hour/controllers/happy_hour_controller.dart';
@@ -62,6 +64,7 @@ class CheckoutScreenState extends State<CheckoutScreen> {
 
   List<AddressModel> address = [];
   bool firstTime = true;
+  bool _hasPromptedSaveAddressOnOpen = false;
   final tooltipController1 = JustTheController();
   final tooltipController2 = JustTheController();
   final tooltipController3 = JustTheController();
@@ -145,7 +148,7 @@ class CheckoutScreenState extends State<CheckoutScreen> {
       if(Get.find<ProfileController>().userInfoModel == null && Get.find<ProfileController>().userInfoModel?.userInfo == null) {
         Get.find<ProfileController>().getUserInfo();
       }
-      Get.find<AddressController>().getAddressList(canInsertAddress: false);
+      await Get.find<AddressController>().getAddressList(canInsertAddress: false);
       Get.find<ProController>().getProActiveOffer();
     }
 
@@ -154,6 +157,9 @@ class CheckoutScreenState extends State<CheckoutScreen> {
       checkoutController.setRestaurantDetails(restaurantId: restaurantId);
       await checkoutController.initCheckoutData(restaurantId);
       checkoutController.getDeliveryCoverageList(restaurantId: restaurantId);
+      if (isLoggedIn) {
+        _promptSavedAddressOnCheckoutOpen(checkoutController);
+      }
     }
 
 
@@ -212,6 +218,45 @@ class CheckoutScreenState extends State<CheckoutScreen> {
         }
       });
     }
+  }
+
+  void _promptSavedAddressOnCheckoutOpen(CheckoutController checkoutController) {
+    if (_hasPromptedSaveAddressOnOpen || !mounted) return;
+    if (!AuthHelper.isLoggedIn() || AuthHelper.isGuestLoggedIn()) return;
+    if (checkoutController.orderType != 'delivery') return;
+
+    if (checkoutController.hasSavedDeliveryAddress &&
+        checkoutController.isAddressInRestaurantZone(checkoutController.address)) {
+      return;
+    }
+
+    final matchedSaved = checkoutController.findMatchingSavedAddress(checkoutController.address);
+    if (matchedSaved != null) {
+      checkoutController.insertAddresses(matchedSaved, notify: true, isLive: false);
+      AddressHelper.saveAddressInSharedPref(matchedSaved);
+      return;
+    }
+
+    _hasPromptedSaveAddressOnOpen = true;
+    Future.delayed(const Duration(milliseconds: 450), () {
+      if (!mounted) return;
+      if (ModalRoute.of(context)?.isCurrent != true) return;
+      if ((Get.isBottomSheetOpen ?? false) || (Get.isDialogOpen ?? false)) return;
+      if (checkoutController.orderType != 'delivery') return;
+      if (checkoutController.hasSavedDeliveryAddress &&
+          checkoutController.isAddressInRestaurantZone(checkoutController.address)) {
+        return;
+      }
+
+      final bool hasNoSavedAddresses = Get.find<AddressController>().addressList?.isEmpty ?? true;
+      if (hasNoSavedAddresses &&
+          checkoutController.address != null &&
+          checkoutController.isAddressInRestaurantZone(checkoutController.address)) {
+        showQuickSaveAddressBottomSheet(initialAddress: checkoutController.address);
+      } else {
+        showSavedAddressBottomSheet();
+      }
+    });
   }
 
   Future<void> _selectDineIn() async {
